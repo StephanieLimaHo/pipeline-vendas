@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pipeline · Mapa de Rotas</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#080a0f;
+  --s1:#0f1219;
+  --s2:#161b26;
+  --s3:#1c2233;
+  --bd:rgba(255,255,255,.06);
+  --bd2:rgba(255,255,255,.12);
+  --t:#e8eaf0;
+  --sub:#7b8194;
+  --dim:#3a3f52;
+  --red:#ff4d4d;    --rbg:rgba(255,77,77,.12);   --rbd:rgba(255,77,77,.28);
+  --amber:#f5a623;  --abg:rgba(245,166,35,.12);  --abd:rgba(245,166,35,.28);
+  --green:#34d399;  --gbg:rgba(52,211,153,.12);  --gbd:rgba(52,211,153,.28);
+  --blue:#60a5fa;   --bbg:rgba(96,165,250,.12);  --bbd:rgba(96,165,250,.28);
+  --font:'DM Sans',sans-serif;
+  --mono:'DM Mono',monospace;
+}
+html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t);overflow:hidden}
+
+/* BAR */
+#bar{
+  height:46px;background:var(--s1);border-bottom:1px solid var(--bd);
+  display:flex;align-items:center;padding:0 18px;gap:10px;
+  flex-shrink:0;z-index:300;position:relative;
+}
+.logo{font-size:14px;font-weight:600;letter-spacing:-.3px;white-space:nowrap}
+.logo b{color:var(--blue)}
+.bsep{width:1px;height:16px;background:var(--bd2);flex-shrink:0}
+.bmeta{font-size:12px;color:var(--sub);white-space:nowrap}
+.bmeta strong{color:var(--t)}
+.bpill{
+  display:flex;align-items:center;gap:5px;background:var(--s2);
+  border:1px solid var(--bd2);border-radius:20px;padding:4px 10px 4px 7px;
+  font-size:11px;cursor:pointer;transition:border-color .15s,background .15s;
+  user-select:none;white-space:nowrap;
+}
+.bpill:hover{border-color:var(--blue)}
+.bpill.on{border-color:var(--blue);background:var(--bbg)}
+.bpill .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.bfil{display:flex;align-items:center;gap:6px;margin-left:auto}
+.flbl{font-size:11px;color:var(--dim);white-space:nowrap}
+.fsel{
+  font-family:var(--font);font-size:12px;background:var(--s2);color:var(--t);
+  border:1px solid var(--bd2);border-radius:20px;padding:4px 10px;
+  outline:none;cursor:pointer;height:28px;
+}
+.fsel:focus{border-color:var(--blue)}
+.fsel option{background:#131720}
+.breset{
+  font-family:var(--font);font-size:11px;color:var(--sub);background:none;
+  border:1px solid var(--bd);border-radius:20px;padding:4px 10px;
+  cursor:pointer;height:28px;
+}
+.breset:hover{color:var(--t);border-color:var(--bd2)}
+
+/* SHELL */
+#shell{display:flex;height:calc(100vh - 46px);overflow:hidden}
+
+/* MAP AREA */
+#mapArea{
+  flex:1;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 55%, #0c1628 0%, var(--bg) 68%);
+  display:flex;align-items:center;justify-content:center;
+}
+
+/* The SVG fills the area nicely */
+#mapSvg{
+  width:auto;
+  height:92%;
+  max-width:92%;
+  display:block;
+}
+
+.uf-path{
+  stroke:#0d111c;
+  stroke-width:1;
+  cursor:pointer;
+  transition:filter .15s, stroke .15s, stroke-width .15s, fill .15s;
+}
+.uf-path:hover{
+  stroke:#60a5fa;
+  stroke-width:1.5;
+  filter:brightness(1.4);
+}
+.uf-path.active{
+  stroke:#93c5fd;
+  stroke-width:2;
+  filter:brightness(1.6);
+}
+
+/* Pins */
+.pin-group{cursor:pointer}
+.pin-bubble{transition:transform .15s;transform-box:fill-box;transform-origin:center}
+.pin-group:hover .pin-bubble{transform:scale(1.18)}
+.pin-count{
+  font-family:'DM Mono',monospace;
+  font-size:8.5px;font-weight:500;
+  fill:#fff;
+  pointer-events:none;
+  dominant-baseline:middle;
+  text-anchor:middle;
+}
+
+/* LEGEND */
+#legend{
+  position:absolute;bottom:18px;left:18px;
+  background:rgba(10,13,20,.88);backdrop-filter:blur(10px);
+  border:1px solid var(--bd2);border-radius:10px;
+  padding:10px 13px;display:flex;flex-direction:column;gap:5px;
+}
+.leg-row{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--sub)}
+.leg-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.leg-line{height:.5px;background:var(--bd2);margin:2px 0}
+
+/* STATS BAR (top of map) */
+#mapStats{
+  position:absolute;top:14px;left:50%;transform:translateX(-50%);
+  display:flex;gap:6px;
+}
+.mstat{
+  background:rgba(10,13,20,.88);backdrop-filter:blur(10px);
+  border:1px solid var(--bd2);border-radius:8px;
+  padding:7px 14px;text-align:center;white-space:nowrap;
+}
+.mstat-v{font-size:17px;font-weight:300;font-family:var(--mono);line-height:1}
+.mstat-l{font-size:10px;color:var(--sub);margin-top:1px}
+
+/* PANEL */
+#panel{
+  width:0;background:var(--s1);border-left:1px solid var(--bd);
+  display:flex;flex-direction:column;overflow:hidden;
+  transition:width .22s cubic-bezier(.4,0,.2,1);
+  flex-shrink:0;
+}
+#panel.open{width:360px}
+
+.panel-head{
+  padding:14px 16px 11px;border-bottom:1px solid var(--bd);
+  display:flex;align-items:flex-start;justify-content:space-between;flex-shrink:0;
+}
+.panel-uf{font-size:26px;font-weight:300;font-family:var(--mono);color:var(--blue);line-height:1}
+.panel-name{font-size:13px;font-weight:500;color:var(--t);margin-top:3px}
+.panel-meta{font-size:11px;color:var(--sub);margin-top:2px}
+.panel-close{
+  background:none;border:1px solid var(--bd);color:var(--sub);
+  border-radius:6px;width:26px;height:26px;cursor:pointer;font-size:13px;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;
+}
+.panel-close:hover{color:var(--t);border-color:var(--bd2)}
+
+#stageFilter{
+  display:flex;gap:4px;padding:9px 12px;border-bottom:1px solid var(--bd);
+  overflow-x:auto;flex-shrink:0;
+}
+#stageFilter::-webkit-scrollbar{height:0}
+.stab{
+  font-size:10px;font-weight:500;padding:3px 9px;border-radius:99px;
+  border:1px solid var(--bd2);color:var(--sub);cursor:pointer;white-space:nowrap;
+  background:none;font-family:var(--font);transition:background .12s,color .12s;
+}
+.stab:hover{color:var(--t);border-color:var(--bd2)}
+
+#cards{flex:1;overflow-y:auto;padding:10px 11px;display:flex;flex-direction:column;gap:6px}
+#cards::-webkit-scrollbar{width:3px}
+#cards::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:2px}
+
+.card{
+  background:var(--s2);border:1px solid var(--bd);border-radius:10px;
+  padding:11px 13px;cursor:pointer;
+  transition:border-color .13s,background .13s;
+}
+.card:hover{border-color:var(--bd2);background:var(--s3)}
+.card.sel{border-color:var(--blue);background:rgba(96,165,250,.07)}
+.card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:5px}
+.card-co{font-size:13px;font-weight:500;color:var(--t);line-height:1.3}
+.card-val{font-size:12px;font-weight:500;font-family:var(--mono);color:var(--t);white-space:nowrap}
+.card-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.card-seller{font-size:11px;color:var(--sub)}
+.card-prod{font-size:10px;color:var(--dim);background:var(--s3);border-radius:4px;padding:2px 6px;white-space:nowrap}
+.badge{display:inline-block;font-size:10px;font-weight:500;padding:2px 7px;border-radius:99px;white-space:nowrap}
+.bg{background:var(--gbg);color:var(--green)}
+.ba{background:var(--abg);color:var(--amber)}
+.br{background:var(--rbg);color:var(--red)}
+.bb{background:var(--bbg);color:var(--blue)}
+
+.card-detail{
+  margin-top:9px;padding-top:9px;border-top:1px solid var(--bd);
+  display:grid;grid-template-columns:1fr 1fr;gap:6px;
+}
+.card-detail.hidden{display:none}
+.df{display:flex;flex-direction:column;gap:2px}
+.df label{font-size:9px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
+.df span{font-size:12px;color:var(--t)}
+
+/* Hint when no UF selected */
+#panelHint{
+  flex:1;display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:10px;color:var(--dim);text-align:center;padding:24px;
+}
+.hint-icon{font-size:36px;opacity:.25;line-height:1}
+.hint-txt{font-size:12px;line-height:1.7;color:var(--dim)}
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <span class="logo">Pipeline<b>Demo</b></span>
+  <div class="bsep"></div>
+  <span class="bmeta">Pipeline · <strong>Demo</strong></span>
+  <div class="bsep"></div>
+  <div class="bpill on" id="pill-all"    onclick="togglePill('all')">   <span class="dot" style="background:var(--blue)"></span>Todos</div>
+  <div class="bpill"    id="pill-open"   onclick="togglePill('open')">  <span class="dot" style="background:#a78bfa"></span>Em andamento</div>
+  <div class="bpill"    id="pill-credit" onclick="togglePill('credit')"><span class="dot" style="background:var(--amber)"></span>Crédito</div>
+  <div class="bpill"    id="pill-won"    onclick="togglePill('won')">   <span class="dot" style="background:var(--green)"></span>Fechados</div>
+  <div class="bpill"    id="pill-lost"   onclick="togglePill('lost')">  <span class="dot" style="background:var(--red)"></span>Perdidos</div>
+  <div class="bfil">
+    <span class="flbl">Vendedor</span>
+    <select class="fsel" id="fVend"><option value="">Todos</option></select>
+    <span class="flbl">Produto</span>
+    <select class="fsel" id="fProd"><option value="">Todos</option></select>
+    <button class="breset" onclick="clearF()">↺</button>
+  </div>
+</div>
+
+<div id="shell">
+
+  <div id="mapArea">
+    <!-- viewBox precisely fits all state paths: x 58–450, y 44–466 → pad 8px each side -->
+    <svg id="mapSvg" viewBox="50 36 410 438" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+      <g id="statesG"></g>
+      <g id="pinsG"></g>
+    </svg>
+
+    <div id="mapStats">
+      <div class="mstat"><div class="mstat-v" id="st-tot">964</div><div class="mstat-l">deals</div></div>
+      <div class="mstat"><div class="mstat-v" style="color:var(--blue)" id="st-pip">R$ 425M</div><div class="mstat-l">pipeline</div></div>
+      <div class="mstat"><div class="mstat-v" style="color:var(--green)" id="st-won">20</div><div class="mstat-l">fechados</div></div>
+      <div class="mstat"><div class="mstat-v" style="color:var(--amber)" id="st-cred">42</div><div class="mstat-l">em crédito</div></div>
+    </div>
+
+    <div id="legend">
+      <div class="leg-row"><span class="leg-dot" style="background:#0f1e3a"></span>Sem deals</div>
+      <div class="leg-row"><span class="leg-dot" style="background:#1a3a6e"></span>Poucos</div>
+      <div class="leg-row"><span class="leg-dot" style="background:#1d4ed8"></span>Médio</div>
+      <div class="leg-row"><span class="leg-dot" style="background:#60a5fa"></span>Alto volume</div>
+      <div class="leg-line"></div>
+      <div class="leg-row"><span class="leg-dot" style="background:var(--green)"></span>Tem fechamentos</div>
+      <div class="leg-row"><span class="leg-dot" style="background:var(--amber)"></span>Crédito pendente</div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div id="panelHint">
+      <div class="hint-icon">📍</div>
+      <div class="hint-txt">Clique em um estado<br>para ver os deals.</div>
+    </div>
+    <div id="panelContent" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+      <div class="panel-head">
+        <div>
+          <div class="panel-uf" id="pUF">—</div>
+          <div class="panel-name" id="pName">—</div>
+          <div class="panel-meta" id="pMeta">—</div>
+        </div>
+        <button class="panel-close" onclick="closePanel()">✕</button>
+      </div>
+      <div id="stageFilter"></div>
+      <div id="cards"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── GEO ──────────────────────────────────────────────────────────────────
+const UF_NAMES={AC:"Acre",AL:"Alagoas",AM:"Amazonas",AP:"Amapá",BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",MG:"Minas Gerais",MS:"Mato Grosso do Sul",MT:"Mato Grosso",PA:"Pará",PB:"Paraíba",PE:"Pernambuco",PI:"Piauí",PR:"Paraná",RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",RO:"Rondônia",RR:"Roraima",RS:"Rio Grande do Sul",SC:"Santa Catarina",SE:"Sergipe",SP:"São Paulo",TO:"Tocantins"};
+
+// Paths — same coordinate space but corrected viewBox so everything fits
+const BR={
+  AC:"M 68,178 L 94,170 L 106,182 L 110,194 L 98,202 L 80,206 L 68,196 Z",
+  AM:"M 94,100 L 150,88 L 186,96 L 210,110 L 218,138 L 210,162 L 186,170 L 150,174 L 118,170 L 100,154 L 90,130 Z",
+  RR:"M 150,60 L 182,54 L 200,68 L 204,88 L 186,96 L 150,88 Z",
+  AP:"M 248,80 L 268,72 L 280,84 L 276,100 L 256,104 L 244,92 Z",
+  PA:"M 210,110 L 260,100 L 290,106 L 310,120 L 316,144 L 298,164 L 268,172 L 244,168 L 218,162 L 210,138 Z",
+  TO:"M 298,164 L 316,160 L 326,180 L 322,206 L 306,216 L 290,208 L 286,190 Z",
+  MA:"M 316,144 L 348,136 L 364,148 L 360,168 L 340,178 L 316,174 L 310,160 Z",
+  PI:"M 348,136 L 376,136 L 388,152 L 380,176 L 360,186 L 344,178 L 348,156 Z",
+  CE:"M 376,120 L 402,118 L 416,130 L 412,150 L 392,158 L 376,152 L 374,134 Z",
+  RN:"M 402,118 L 426,116 L 434,128 L 424,140 L 408,140 L 402,130 Z",
+  PB:"M 408,140 L 432,138 L 440,150 L 428,160 L 410,158 L 404,148 Z",
+  PE:"M 380,158 L 416,154 L 438,158 L 440,170 L 420,178 L 384,178 L 376,168 Z",
+  AL:"M 420,178 L 440,176 L 446,188 L 432,196 L 416,192 Z",
+  SE:"M 416,192 L 438,188 L 446,200 L 430,208 L 414,204 Z",
+  BA:"M 306,216 L 360,208 L 400,202 L 430,210 L 436,240 L 416,264 L 380,280 L 344,286 L 308,278 L 290,256 L 288,234 Z",
+  MG:"M 308,278 L 360,270 L 396,278 L 414,296 L 408,320 L 376,338 L 340,342 L 308,330 L 296,310 L 296,292 Z",
+  ES:"M 396,278 L 420,276 L 428,296 L 418,314 L 400,316 L 390,300 Z",
+  RJ:"M 376,338 L 408,326 L 420,338 L 412,354 L 390,358 L 372,350 Z",
+  SP:"M 296,310 L 340,308 L 374,320 L 380,342 L 360,362 L 316,368 L 290,356 L 280,336 L 282,316 Z",
+  PR:"M 280,356 L 322,354 L 356,360 L 362,376 L 340,392 L 296,396 L 272,384 L 268,368 Z",
+  SC:"M 268,384 L 318,382 L 348,388 L 352,402 L 322,416 L 286,414 L 264,400 Z",
+  RS:"M 260,400 L 306,398 L 340,404 L 346,422 L 328,444 L 296,456 L 258,448 L 240,428 L 244,410 Z",
+  MS:"M 218,240 L 260,234 L 292,244 L 296,274 L 282,296 L 252,302 L 216,290 L 208,266 Z",
+  MT:"M 150,174 L 212,164 L 240,172 L 256,196 L 256,228 L 230,244 L 188,248 L 154,238 L 136,214 L 140,192 Z",
+  GO:"M 256,196 L 292,190 L 312,200 L 316,228 L 298,248 L 264,256 L 240,248 L 230,224 L 242,204 Z",
+  DF:"M 294,220 L 306,218 L 308,228 L 296,230 Z",
+  RO:"M 106,182 L 150,174 L 162,190 L 156,216 L 130,226 L 106,220 L 98,206 Z",
+};
+
+// Centroids computed from path bounds (avg of min/max x,y per state)
+const UF_CX={AC:89,AL:431,AM:154,AP:262,BA:362,CE:395,DF:301,ES:409,GO:278,MA:338,MG:354,MS:252,MT:196,PA:262,PB:422,PE:408,PI:368,PR:315,RJ:396,RN:418,RO:132,RR:177,RS:293,SC:308,SE:430,SP:330,TO:306};
+const UF_CY={AC:188,AL:185,AM:130,AP:87,BA:247,CE:136,DF:224,ES:296,GO:222,MA:158,MG:306,MS:267,MT:207,PA:136,PB:149,PE:165,PI:158,PR:379,RJ:340,RN:127,RO:202,RR:71,RS:427,SC:399,SE:196,SP:337,TO:190};
+
+// ── DEALS DATA ────────────────────────────────────────────────────────────
+const COMPANIES=["Empresa A","Empresa B","Empresa C","Empresa D","Empresa E","Empresa F","Empresa G","Empresa H","Empresa I","Empresa J","Empresa K","Empresa L","Empresa M","Empresa N","Empresa O","Empresa P","Empresa Q","Empresa R","Empresa S","Empresa T","Empresa U","Empresa V","Empresa W","Empresa X","Empresa Y","Empresa Z","Empresa AA","Empresa AB","Empresa AC","Empresa AD"];
+const SELLERS=["Vendedor 01","Vendedor 02","Vendedor 03","Vendedor 04","Vendedor 05","Vendedor 06","Vendedor 07","Vendedor 08","Vendedor 09","Vendedor 10","Vendedor 11","Vendedor 12","Vendedor 13","Vendedor 14"];
+const PRODS=["Produto A","Produto B","Produto C","Produto D","Produto E"];
+const STAGES=["prospecting","negotiation","credit","approval","closing","won","lost"];
+const STAGE_LBL={prospecting:"Prospecção",negotiation:"Negociação",credit:"Crédito",approval:"Aprovação",closing:"Fechamento",won:"Fechado",lost:"Perdido"};
+const LOST_R=["Motivo A","Motivo B","Motivo C","Motivo D","Motivo E"];
+const UF_COUNTS={SP:240,PR:200,SC:175,MG:155,GO:140,MT:130,BA:130,RS:125,MS:90,ES:80,TO:50,RJ:60,CE:40,DF:35,PE:35,MA:35,AM:35,AL:30,PA:30,RO:20,RN:20,PB:20,AC:25,SE:25,AP:20,RR:15,PI:15};
+
+function rnd(a,b){return Math.floor(Math.random()*(b-a+1))+a}
+function pick(a){return a[rnd(0,a.length-1)]}
+
+let DEALS=[], _id=1;
+
+// Real WON deals
+const wonSeeds=[
+  {uf:"SP",seller:"Vendedor 01",stage:"won",product:"Produto A",value:3200000,days:28,company:"Empresa A"},
+  {uf:"PR",seller:"Vendedor 01",stage:"won",product:"Produto A",value:2800000,days:34,company:"Empresa B"},
+  {uf:"MG",seller:"Vendedor 01",stage:"won",product:"Produto A",value:4100000,days:22,company:"Empresa C"},
+  {uf:"SC",seller:"Vendedor 01",stage:"won",product:"Produto C",value:1900000,days:19,company:"Empresa D"},
+  {uf:"RS",seller:"Vendedor 01",stage:"won",product:"Produto A",value:2600000,days:31,company:"Empresa E"},
+  {uf:"GO",seller:"Vendedor 01",stage:"won",product:"Produto A",value:3800000,days:25,company:"Empresa F"},
+  {uf:"BA",seller:"Vendedor 02",stage:"won",product:"Produto A",value:4700000,days:41,company:"Empresa G"},
+  {uf:"SP",seller:"Vendedor 02",stage:"won",product:"Produto A",value:5300000,days:38,company:"Empresa H"},
+  {uf:"MG",seller:"Vendedor 03",stage:"won",product:"Produto C",value:4900000,days:29,company:"Empresa I"},
+  {uf:"PR",seller:"Vendedor 04",stage:"won",product:"Produto A",value:3100000,days:44,company:"Empresa J"},
+];
+wonSeeds.forEach(d=>DEALS.push({id:_id++,...d}));
+
+Object.entries(UF_COUNTS).forEach(([uf,total])=>{
+  const alreadyWon=wonSeeds.filter(d=>d.uf===uf).length;
+  for(let i=alreadyWon;i<total;i++){
+    const roll=Math.random();
+    let stage;
+    if(roll<0.32) stage='lost';
+    else if(roll<0.36) stage='won';
+    else stage=pick(["prospecting","negotiation","credit","approval","closing"]);
+    DEALS.push({id:_id++,uf,seller:pick(SELLERS),stage,product:pick(PRODS),value:rnd(200,12000)*1000,days:rnd(1,120),company:pick(COMPANIES),lostReason:stage==='lost'?pick(LOST_R):null});
+  }
+});
+
+// ── STATE ─────────────────────────────────────────────────────────────────
+let activePill='all', activeUF=null, panelStage='all', selCard=null;
+
+// ── FILTERS ───────────────────────────────────────────────────────────────
+const selVend=document.getElementById('fVend'), selProd=document.getElementById('fProd');
+[...new Set(DEALS.map(d=>d.seller))].sort().forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;selVend.appendChild(o)});
+[...new Set(DEALS.map(d=>d.product))].sort().forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;selProd.appendChild(o)});
+[selVend,selProd].forEach(el=>el.addEventListener('change',()=>{buildMap();if(activeUF)openPanel(activeUF)}));
+function clearF(){selVend.value='';selProd.value='';buildMap();if(activeUF)openPanel(activeUF)}
+
+function globalFilter(deals){
+  return deals.filter(d=>{
+    if(selVend.value&&d.seller!==selVend.value) return false;
+    if(selProd.value&&d.product!==selProd.value) return false;
+    if(activePill==='open'&&!['prospecting','negotiation','approval','closing'].includes(d.stage)) return false;
+    if(activePill==='credit'&&d.stage!=='credit') return false;
+    if(activePill==='won'&&d.stage!=='won') return false;
+    if(activePill==='lost'&&d.stage!=='lost') return false;
+    return true;
+  });
+}
+
+function togglePill(p){
+  activePill=p;
+  document.querySelectorAll('.bpill').forEach(el=>el.classList.remove('on'));
+  document.getElementById('pill-'+p).classList.add('on');
+  buildMap();
+  if(activeUF) openPanel(activeUF);
+}
+
+// ── MAP ───────────────────────────────────────────────────────────────────
+function ufFill(n,mx){
+  if(n===0) return '#0c1020';
+  const t=n/mx;
+  if(t<.08) return '#0f1e3a';
+  if(t<.2)  return '#142d56';
+  if(t<.4)  return '#1a3a6e';
+  if(t<.6)  return '#1d4ed8';
+  if(t<.8)  return '#3b82f6';
+  return '#60a5fa';
+}
+
+function pinColor(d){
+  if(d.won>0) return '#34d399';
+  if(d.credit>0) return '#f5a623';
+  if(d.lost>0&&d.lost/d.total>.5) return '#ff4d4d';
+  return '#60a5fa';
+}
+
+function buildMap(){
+  const filtered=globalFilter(DEALS);
+  const byUF={};
+  Object.keys(BR).forEach(u=>byUF[u]={total:0,won:0,lost:0,credit:0,val:0});
+  filtered.forEach(d=>{
+    if(!byUF[d.uf]) return;
+    byUF[d.uf].total++;
+    byUF[d.uf].val+=d.value;
+    if(d.stage==='won') byUF[d.uf].won++;
+    if(d.stage==='lost') byUF[d.uf].lost++;
+    if(d.stage==='credit') byUF[d.uf].credit++;
+  });
+  const mx=Math.max(...Object.values(byUF).map(v=>v.total),1);
+
+  // stats
+  const tot=filtered.length, pip=filtered.reduce((s,d)=>s+d.value,0);
+  document.getElementById('st-tot').textContent=tot;
+  document.getElementById('st-pip').textContent='R$ '+(pip/1e6).toFixed(0)+'M';
+  document.getElementById('st-won').textContent=filtered.filter(d=>d.stage==='won').length;
+  document.getElementById('st-cred').textContent=filtered.filter(d=>d.stage==='credit').length;
+
+  const NS=document.createElementNS.bind(document,'http://www.w3.org/2000/svg');
+
+  // states
+  const sg=document.getElementById('statesG');
+  sg.innerHTML='';
+  Object.entries(BR).forEach(([uf,path])=>{
+    const d=byUF[uf]||{total:0};
+    const el=NS('path');
+    el.setAttribute('d',path);
+    el.setAttribute('fill',ufFill(d.total,mx));
+    el.setAttribute('class','uf-path'+(activeUF===uf?' active':''));
+    el.addEventListener('click',()=>openPanel(uf));
+    sg.appendChild(el);
+  });
+
+  // pins
+  const pg=document.getElementById('pinsG');
+  pg.innerHTML='';
+  Object.entries(byUF).forEach(([uf,d])=>{
+    if(d.total===0) return;
+    const cx=UF_CX[uf], cy=UF_CY[uf];
+    if(!cx||!cy) return;
+    const r=Math.max(8,Math.min(17, 8+Math.sqrt(d.total)*1.2));
+    const pc=pinColor(d);
+
+    const g=NS('g');
+    g.setAttribute('class','pin-group');
+    g.addEventListener('click',()=>openPanel(uf));
+
+    // outer glow ring
+    const ring=NS('circle');
+    ring.setAttribute('cx',cx);ring.setAttribute('cy',cy);
+    ring.setAttribute('r',r+4);
+    ring.setAttribute('fill','none');
+    ring.setAttribute('stroke',pc);ring.setAttribute('stroke-width','1.2');
+    ring.setAttribute('opacity','.25');
+    ring.setAttribute('class','pin-bubble');
+    g.appendChild(ring);
+
+    // filled circle
+    const circ=NS('circle');
+    circ.setAttribute('cx',cx);circ.setAttribute('cy',cy);
+    circ.setAttribute('r',r);
+    circ.setAttribute('fill',pc);circ.setAttribute('opacity','.88');
+    circ.setAttribute('class','pin-bubble');
+    g.appendChild(circ);
+
+    // count label
+    const txt=NS('text');
+    txt.setAttribute('x',cx);txt.setAttribute('y',cy);
+    txt.setAttribute('class','pin-count');
+    txt.textContent=d.total>99?'99+':String(d.total);
+    g.appendChild(txt);
+
+    pg.appendChild(g);
+  });
+}
+
+// ── PANEL ─────────────────────────────────────────────────────────────────
+function openPanel(uf){
+  activeUF=uf; selCard=null;
+  document.getElementById('panel').classList.add('open');
+  document.getElementById('panelHint').style.display='none';
+  const pc=document.getElementById('panelContent');
+  pc.style.display='flex'; pc.style.flexDirection='column';
+
+  const deals=globalFilter(DEALS).filter(d=>d.uf===uf);
+  document.getElementById('pUF').textContent=uf;
+  document.getElementById('pName').textContent=UF_NAMES[uf]||uf;
+  const pip=deals.reduce((s,d)=>s+d.value,0);
+  document.getElementById('pMeta').textContent=
+    deals.length+' deals · R$ '+(pip/1e6).toFixed(1)+'M';
+
+  // stage tabs
+  const stagesPresent=['all',...[...new Set(deals.map(d=>d.stage))].sort()];
+  const sf=document.getElementById('stageFilter');
+  sf.innerHTML='';
+  stagesPresent.forEach(s=>{
+    const n=s==='all'?deals.length:deals.filter(d=>d.stage===s).length;
+    const btn=document.createElement('button');
+    btn.className='stab';
+    btn.textContent=(s==='all'?'Todos':STAGE_LBL[s]||s)+' '+n;
+    const isActive=s===panelStage;
+    if(s==='won')    {btn.style.color='var(--green)';btn.style.borderColor='var(--gbd)';if(isActive)btn.style.background='var(--gbg)'}
+    else if(s==='lost')   {btn.style.color='var(--red)';btn.style.borderColor='var(--rbd)';if(isActive)btn.style.background='var(--rbg)'}
+    else if(s==='credit') {btn.style.color='var(--amber)';btn.style.borderColor='var(--abd)';if(isActive)btn.style.background='var(--abg)'}
+    else if(isActive)     {btn.style.color='var(--blue)';btn.style.borderColor='var(--bbd)';btn.style.background='var(--bbg)'}
+    btn.onclick=()=>{panelStage=s;openPanel(uf)};
+    sf.appendChild(btn);
+  });
+
+  // cards
+  const filtered=panelStage==='all'?deals:deals.filter(d=>d.stage===panelStage);
+  const cards=document.getElementById('cards');
+  cards.innerHTML='';
+
+  if(!filtered.length){
+    cards.innerHTML='<div style="text-align:center;padding:28px;color:var(--dim);font-size:12px">Nenhum deal nesta etapa.</div>';
+  } else {
+    filtered.sort((a,b)=>b.value-a.value).forEach(d=>{
+      const isSel=selCard===d.id;
+      const sc2=d.stage==='won'?'bg':d.stage==='lost'?'br':d.stage==='credit'?'ba':'bb';
+      const dc=d.days>60?'color:var(--red);background:var(--rbg)':d.days>30?'color:var(--amber);background:var(--abg)':'color:var(--dim);background:var(--s3)';
+      const card=document.createElement('div');
+      card.className='card'+(isSel?' sel':'');
+      card.innerHTML=`
+        <div class="card-top">
+          <div class="card-co">${d.company}</div>
+          <div class="card-val">R$ ${(d.value/1e6).toFixed(1)}M</div>
+        </div>
+        <div class="card-row">
+          <span class="card-seller">${d.seller}</span>
+          <span class="card-prod">${d.product}</span>
+          <span class="badge ${sc2}">${STAGE_LBL[d.stage]||d.stage}</span>
+          <span style="${dc};border-radius:4px;padding:2px 6px;font-size:10px;font-weight:500">${d.days}d</span>
+        </div>
+        ${isSel?`<div class="card-detail">
+          <div class="df"><label>Vendedor</label><span>${d.seller}</span></div>
+          <div class="df"><label>Produto</label><span>${d.product}</span></div>
+          <div class="df"><label>Etapa</label><span>${STAGE_LBL[d.stage]}</span></div>
+          <div class="df"><label>Dias</label><span>${d.days}d</span></div>
+          ${d.lostReason?`<div class="df"><label>Motivo perda</label><span>${d.lostReason}</span></div>`:''}
+        </div>`:''}
+      `;
+      card.onclick=()=>{selCard=isSel?null:d.id;openPanel(uf)};
+      cards.appendChild(card);
+    });
+  }
+
+  buildMap();
+}
+
+function closePanel(){
+  activeUF=null;
+  document.getElementById('panel').classList.remove('open');
+  document.getElementById('panelContent').style.display='none';
+  document.getElementById('panelHint').style.display='flex';
+  buildMap();
+}
+
+buildMap();
+</script>
+</body>
+</html>
