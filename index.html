@@ -64,6 +64,40 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 
 /* SHELL */
 #shell{display:flex;height:calc(100vh - 46px);overflow:hidden}
+/* FUNNEL SIDEBAR */
+#funnel{
+  width:200px;flex-shrink:0;background:var(--s1);border-right:1px solid var(--bd);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.fun-head{
+  padding:13px 16px 10px;border-bottom:1px solid var(--bd);
+  font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.09em;color:var(--dim);
+}
+.fun-body{flex:1;padding:14px 12px 12px;display:flex;flex-direction:column;justify-content:center;gap:0}
+.f-stage-wrap{display:flex;flex-direction:column;align-items:center}
+.f-block{
+  border-radius:5px;height:38px;display:flex;align-items:center;
+  padding:0 11px;cursor:pointer;transition:opacity .13s, box-shadow .13s;
+  border:2px solid transparent;width:100%;
+}
+.f-block:hover{opacity:.82}
+.f-block.sel{border-color:rgba(255,255,255,.4);box-shadow:0 0 0 3px rgba(255,255,255,.06)}
+.f-block .fn{font-size:11px;font-weight:500;color:rgba(255,255,255,.85);white-space:nowrap}
+.f-block .fv{font-size:15px;font-weight:300;font-family:var(--mono);color:#fff;margin-left:auto}
+.f-connector{
+  display:flex;align-items:center;justify-content:space-between;
+  width:90%;padding:0 2px;height:20px;
+}
+.f-conv{font-size:10px;font-weight:500}
+.f-drop{font-size:10px;color:var(--dim)}
+.fun-total{
+  margin:8px 12px 12px;padding:10px 12px;border-radius:8px;
+  background:var(--s2);border:1px solid var(--bd);
+  display:flex;flex-direction:column;gap:2px;
+}
+.fun-total-lbl{font-size:10px;color:var(--sub)}
+.fun-total-val{font-size:18px;font-weight:300;font-family:var(--mono);color:var(--t)}
+
 
 /* MAP AREA */
 #mapArea{
@@ -233,6 +267,17 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 
 <div id="shell">
 
+
+  <!-- FUNNEL SIDEBAR -->
+  <div id="funnel">
+    <div class="fun-head">Funil de conversão</div>
+    <div class="fun-body" id="funBody"></div>
+    <div class="fun-total">
+      <div class="fun-total-lbl">Total pipeline</div>
+      <div class="fun-total-val" id="funTot">—</div>
+    </div>
+  </div>
+
   <div id="mapArea">
     <!-- viewBox precisely fits all state paths: x 58–450, y 44–466 → pad 8px each side -->
     <svg id="mapSvg" viewBox="50 36 410 438" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
@@ -382,9 +427,82 @@ function globalFilter(deals){
 }
 
 function togglePill(p){
+  activeFunnelStage=null;
   activePill=p;
   document.querySelectorAll('.bpill').forEach(el=>el.classList.remove('on'));
   document.getElementById('pill-'+p).classList.add('on');
+  buildMap();
+  if(activeUF) openPanel(activeUF);
+}
+
+
+// ── FUNNEL ────────────────────────────────────────────────────────────────
+const FUNNEL_STAGES=[
+  {id:"prospecting",lbl:"Prospecção", col:"#1a4f8a"},
+  {id:"negotiation", lbl:"Negociação",  col:"#1560a8"},
+  {id:"credit",      lbl:"Crédito",     col:"#0e6dc5"},
+  {id:"approval",    lbl:"Aprovação",   col:"#0a7ae0"},
+  {id:"closing",     lbl:"Fechamento",  col:"#0886f5"},
+  {id:"won",         lbl:"Fechado",     col:"#059669"},
+];
+let activeFunnelStage=null;
+
+function buildFunnel(){
+  // Funil sempre mostra totais reais — ignora pill e stage ativo
+  const filtered=DEALS.filter(d=>{
+    if(selVend.value&&d.seller!==selVend.value) return false;
+    if(selProd.value&&d.product!==selProd.value) return false;
+    return true;
+  });
+  const counts=Object.fromEntries(FUNNEL_STAGES.map(s=>[s.id, filtered.filter(d=>d.stage===s.id).length]));
+  const maxN=Math.max(...Object.values(counts),1);
+  const total=filtered.filter(d=>d.stage!=='lost').length;
+  document.getElementById('funTot').textContent=total;
+
+  const el=document.getElementById('funBody');
+  el.innerHTML='';
+  FUNNEL_STAGES.forEach((s,i)=>{
+    const n=counts[s.id];
+    const prev=i>0?counts[FUNNEL_STAGES[i-1].id]:null;
+    // connector
+    if(i>0&&prev>0){
+      const pct=Math.round(n/prev*100);
+      const bad=pct<40;
+      el.innerHTML+=`<div class="f-connector">
+        <span class="f-conv" style="color:${bad?'var(--red)':'var(--dim)'}">${pct}%</span>
+        <span class="f-drop">−${prev-n}</span>
+      </div>`;
+    } else if(i>0){
+      el.innerHTML+=`<div style="height:20px"></div>`;
+    }
+    const bw=Math.max(52, Math.round((n/maxN)*88)+10);
+    const isSel=activeFunnelStage===s.id;
+    el.innerHTML+=`<div class="f-stage-wrap">
+      <div class="f-block${isSel?' sel':''}"
+           style="width:${bw}%;background:${s.col}"
+           onclick="setFunnelStage('${s.id}')">
+        <span class="fn">${s.lbl}</span>
+        <span class="fv">${n}</span>
+      </div>
+    </div>`;
+  });
+}
+
+function setFunnelStage(id){
+  // toggle: clicking active stage deselects
+  activeFunnelStage = activeFunnelStage===id ? null : id;
+  // sync pill to 'all' or the matching pill
+  const pillMap={won:'won',lost:'lost',credit:'credit'};
+  if(activeFunnelStage && pillMap[activeFunnelStage]){
+    activePill=pillMap[activeFunnelStage];
+  } else if(activeFunnelStage){
+    activePill='open';
+  } else {
+    activePill='all';
+  }
+  document.querySelectorAll('.bpill').forEach(el=>el.classList.remove('on'));
+  document.getElementById('pill-'+activePill).classList.add('on');
+  buildFunnel();
   buildMap();
   if(activeUF) openPanel(activeUF);
 }
@@ -409,6 +527,7 @@ function pinColor(d){
 }
 
 function buildMap(){
+  buildFunnel();
   const filtered=globalFilter(DEALS);
   const byUF={};
   Object.keys(BR).forEach(u=>byUF[u]={total:0,won:0,lost:0,credit:0,val:0});
